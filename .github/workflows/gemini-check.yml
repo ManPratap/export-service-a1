@@ -1,0 +1,19 @@
+# Manual check that Gemini answers at all, so an outage doesn't cost a test PR. Prints status codes
+# and model names only.
+name: Gemini check
+on: workflow_dispatch
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          api=https://generativelanguage.googleapis.com/v1beta
+          curl -s -H "x-goog-api-key: $KEY" "$api/models?pageSize=200" | jq -r '.models[]? | select(.supportedGenerationMethods | index("generateContent")) | .name' | grep -i 'gemini' || echo "no model list"
+          for m in gemini-3.8-flash gemini-3.5-flash-lite; do
+            code=$(curl -s -o out.json -w '%{http_code}' -H "x-goog-api-key: $KEY" -H 'Content-Type: application/json' \
+              -d '{"contents":[{"parts":[{"text":"Reply with the word ok"}]}]}' "$api/models/$m:generateContent")
+            echo "$m $code $(jq -c '[.error.status, (.error.details[]?.violations[]?|{quotaId,quotaValue})]' out.json)"
+          done
